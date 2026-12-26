@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ありがとうメッセージメーカー v17 OCR安全照合＋ラッキー100</title>
+<title>ありがとうメッセージメーカー v18 大人数安定版＋ラッキー100</title>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
 :root{
@@ -153,6 +153,12 @@ input,select,textarea{padding:7px 8px;font-size:13px;border-radius:9px}
 #dictPanel{padding:0 10px 10px;max-height:55vh;overflow:auto}
 #learnPanel{padding:10px;max-height:45vh;overflow:auto}
 @media(max-width:560px){.dictHead{grid-template-columns:1fr 1fr 52px}.nickrow{grid-template-columns:1fr 1fr 52px!important}.nickrow button{grid-column:auto!important;padding:8px 4px;font-size:11px}}
+
+.gift-pages{display:flex;align-items:center;justify-content:center;gap:8px;margin:10px 0;flex-wrap:wrap}
+.gift-pages button{padding:6px 12px;min-height:34px;font-size:12px;flex:none}
+.gift-pages select{width:auto;max-width:100%;font-size:13px;padding:6px}
+.gift-pages small{font-size:12px;color:var(--ink)}
+#people .v14-person-preview{object-fit:contain}
 </style>
 
 <style id="v152-ui">
@@ -282,7 +288,7 @@ input,select,textarea{padding:7px 8px;font-size:13px;border-radius:9px}
     <a class="active" href="index.html">🎁 ありがとう</a>
     <a class="other" href="supporter.html">🌷 サポーター</a>
   </nav>
-  <h1>🐰 ありがとうメッセージメーカー v17</h1>
+  <h1>🐰 ありがとうメッセージメーカー v18</h1>
   <p class="lead">名前辞書を「1人＝1まとまり」に整理。OCRの崩れはその人の別名として学習。TOP3のラッキー○○は最近の重複を避けて抽選＆個別シャッフルできます。</p>
 
   <section class="card">
@@ -345,6 +351,7 @@ input,select,textarea{padding:7px 8px;font-size:13px;border-radius:9px}
 
   <section class="card">
     <h2>④ HP回復リザルト</h2>
+    <div id="v16LuckyPanel" class="v16LuckyPanel"></div>
     <div class="resultbox">
       <textarea id="result" spellcheck="false"></textarea>
     </div>
@@ -427,7 +434,7 @@ function grayData(ctx,w,h){
 function detectRightRadios(img){
   const scale=Math.min(1,1200/img.width), w=Math.round(img.width*scale), h=Math.round(img.height*scale);
   const c=document.createElement('canvas'); c.width=w;c.height=h; const x=c.getContext('2d');x.drawImage(img,0,0,w,h);
-  const g=grayData(x,w,h), x0=Math.floor(w*.83), x1=Math.floor(w*.985);
+  const g=grayData(x,w,h);c.width=c.height=0;const x0=Math.floor(w*.83), x1=Math.floor(w*.985);
   let scores=[];
   const r=Math.max(12,Math.round(w*.018));
   for(let cy=r;cy<h-r;cy+=3){
@@ -456,7 +463,7 @@ function detectRightRadios(img){
 function detectLeftAvatarCircles(img){
   const scale=Math.min(1,1200/img.width), w=Math.round(img.width*scale), h=Math.round(img.height*scale);
   const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(img,0,0,w,h);
-  const g=grayData(x,w,h);
+  const g=grayData(x,w,h);c.width=c.height=0;
   const cx0=Math.floor(w*.050), cx1=Math.floor(w*.135);
   const radii=[w*.038,w*.043,w*.048,w*.053].map(v=>Math.max(10,Math.round(v)));
   const sampleN=40, scores=[];
@@ -505,7 +512,7 @@ function detectLeftAvatarCircles(img){
 function detectLeftAvatars(img){
   const scale=Math.min(1,1000/img.width), w=Math.round(img.width*scale), h=Math.round(img.height*scale);
   const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(img,0,0,w,h);
-  const d=x.getImageData(0,0,w,h).data, x0=Math.floor(w*.025),x1=Math.floor(w*.16);
+  const d=x.getImageData(0,0,w,h).data;c.width=c.height=0;const x0=Math.floor(w*.025),x1=Math.floor(w*.16);
   let row=[];
   for(let y=0;y<h;y+=3){
     let sat=0,edge=0,n=0,prev=0;
@@ -621,6 +628,7 @@ function mergePeople(list){
   for(const p of list){
     let hit=out.find(q=>{
       if(p.imgIndex===q.imgIndex && Math.abs(p.cy-q.cy)<35)return true;
+      if(!p.name||!q.name)return false;
       let s=similarity(p.name,q.name);
       const pn=nicknameFor(p.name)||'', qn=nicknameFor(q.name)||'';
       return s>.92 || (pn&&qn&&pn===qn);
@@ -1033,7 +1041,7 @@ function renderImageRail(){
   rail.classList.toggle('show',state.images.length>0);
   state.images.forEach((img,i)=>{
     const wrap=document.createElement('button');wrap.type='button';wrap.className='shotthumb';wrap.style.padding='0';wrap.style.border='1.5px solid var(--line)';
-    const im=document.createElement('img');im.src=img.src;im.alt=`スクショ ${i+1}`;
+    const im=document.createElement('img');im.src=img.thumb?.src||img.src;im.loading="lazy";im.alt=`スクショ ${i+1}`;
     const tag=document.createElement('span');tag.textContent=`${i+1}/${state.images.length}`;
     wrap.append(im,tag); wrap.onclick=()=>{state.imageIndex=i;$('#lightboxImg').src=img.src;$('#imgLightbox').classList.add('show')};
     rail.appendChild(wrap);
@@ -1154,17 +1162,17 @@ function v14Strip(){
   el.innerHTML='';
   state.images.forEach((img,i)=>{
     const b=document.createElement('button');b.type='button';b.className='v14-thumb';
-    b.innerHTML=`<img src="${img.src}"><small>画像${i+1}・${state.people.filter(p=>p.imgIndex===i).length}人</small>`;
+    b.innerHTML=`<img loading="lazy" src="${img.thumb?.src||img.src}"><small>画像${i+1}・${state.people.filter(p=>p.imgIndex===i).length}人</small>`;
     b.onclick=()=>window.open(img.src,'_blank');
     el.appendChild(b);
   });
 }
 function v14Crop(p){
   try{
-    const img=state.images[p.imgIndex],W=img.width,row=W*.09;
-    const sx=Math.max(0,W*.015),sy=Math.max(0,p.cy-row*.82),sw=Math.min(W*.82,W-sx),sh=Math.min(row*1.7,img.height-sy);
+    const record=state.images[p.imgIndex];if(!record)return "";const img=record.thumb||record,W=img.width,row=W*.09;
+    const sx=Math.max(0,W*.015),sy=Math.max(0,p.cy*(img.height/record.height)-row*.82),sw=Math.min(W*.82,W-sx),sh=Math.min(row*1.7,img.height-sy);
     const c=document.createElement('canvas');c.width=Math.round(sw*.72);c.height=Math.round(sh*.72);
-    c.getContext('2d').drawImage(img,sx,sy,sw,sh,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.9);
+    c.getContext('2d').drawImage(img,sx,sy,sw,sh,0,0,c.width,c.height);const url=c.toDataURL('image/jpeg',.85);c.width=c.height=0;return url;
   }catch(e){return ''}
 }
 v154SeedNameDictionary();
@@ -1194,7 +1202,9 @@ renderPeople=function(){
   const warns=state.people.filter(p=>p.issues&&p.issues.length).length;
   const tops=selectedTopPeople();
   el.innerHTML=`<div class="v14-summary"><span class="v14-pill">${state.people.length}人</span><span class="v14-pill ${warns?'warn':''}">要確認 ${warns}</span><span class="v14-pill top">TOP3 ${tops.length}/3</span></div>`;
-  state.people.forEach((p,i)=>{
+  const start=giftPage*GIFT_PAGE_SIZE;
+  state.people.slice(start,start+GIFT_PAGE_SIZE).forEach((p,offset)=>{
+    const i=start+offset;
     p.name=v14NormalizeName(p.name);
     const a=v15ExactAlias(p.name);
     if(a&&!p.tempNick){p.tempNick=a.nick;p.learned=true}
@@ -1237,7 +1247,7 @@ renderPeople=function(){
     setStatus(`「${who}」を重複として削除しました。`);
   });
   el.querySelectorAll('[data-save]').forEach(b=>b.onclick=()=>{
-    const i=+b.dataset.save,p=state.people[i],card=el.querySelectorAll('.person')[i];
+    const i=+b.dataset.save,p=state.people[i],card=b.closest('.person');
     const official=v14NormalizeName(card.querySelector('[data-k=name]').value);
     const nick=v14NormalizeName(card.querySelector('[data-k=nick]').value)||official;
     if(!official)return;
@@ -1465,6 +1475,7 @@ renderDict=function(){
   if(document.getElementById('dictCount'))document.getElementById('dictCount').textContent=v16PeopleDict.length+'人';
   const s=document.getElementById('v16DictSummary');
   if(s)s.innerHTML=`<span>${v16PeopleDict.length}人</span><span>OCR別名 ${totalAliases}件</span><span>短い注意別名 ${v16PeopleDict.reduce((n,p)=>n+(p.aliases||[]).filter(v16RiskAlias).length,0)}件</span>`;
+  if(!document.getElementById('dictDetails').open){el.innerHTML='';return;}
   let list=v16PeopleDict
     .filter(p=>!q||p.displayName.toLocaleLowerCase('ja').includes(q)||(p.aliases||[]).some(a=>a.toLocaleLowerCase('ja').includes(q)))
     .sort((a,b)=>a.displayName.localeCompare(b.displayName,'ja'));
@@ -1518,7 +1529,7 @@ renderPeople=function(){
   const el=document.getElementById('people');
   el.querySelectorAll('[data-save]').forEach(b=>{
     b.onclick=()=>{
-      const i=+b.dataset.save,p=state.people[i],card=el.querySelectorAll('.person')[i];
+      const i=+b.dataset.save,p=state.people[i],card=b.closest('.person');
       const official=v16N(card.querySelector('[data-k=name]').value);
       const nick=v16N(card.querySelector('[data-k=nick]').value)||official;
       if(!official)return;
@@ -1792,6 +1803,193 @@ ocrCanvas=async function(c,psm=7,kind='generic'){
 };
 // 元データは別途JSONで配布。既存ブラウザの辞書はユーザーが明示的にインポートする。
 v16SyncNickMap();v16PersistPeople();renderDict();
+
+// v18: 大人数処理。表示だけ分割し、本文・Rankは全員分を保持する。
+const GIFT_PAGE_SIZE=20;
+let giftPage=0, giftBusy=false, giftWorker=null, giftWorkerPromise=null;
+const giftWait=()=>new Promise(r=>setTimeout(r,0));
+const giftCache=new Map(), giftExactCache=new Map(), giftNickCache=new Map();
+const giftOldSync=v16SyncNickMap;
+v16SyncNickMap=function(){giftCache.clear();giftExactCache.clear();giftNickCache.clear();return giftOldSync()};
+const giftOldOwners=v17AliasOwners;
+v17AliasOwners=function(raw){
+  const key=v16N(raw).toLocaleLowerCase('ja');
+  if(!giftExactCache.has(key))giftExactCache.set(key,giftOldOwners(raw));
+  return giftExactCache.get(key);
+};
+const giftOldSuggestions=v15NameSuggestions;
+v15NameSuggestions=function(name,limit=3){
+  const key=v16N(name);
+  if(!giftCache.has(key))giftCache.set(key,giftOldSuggestions(name,Math.max(5,limit)));
+  return giftCache.get(key).slice(0,limit);
+};
+const giftOldNick=nicknameFor;
+nicknameFor=function(name){
+  if(!giftNickCache.has(name))giftNickCache.set(name,giftOldNick(name));
+  return giftNickCache.get(name);
+};
+const giftOldRender=renderPeople;
+renderPeople=function(){
+  giftPage=Math.max(0,Math.min(giftPage,Math.ceil(state.people.length/GIFT_PAGE_SIZE)-1));
+  giftOldRender();
+  if(giftBusy)document.querySelectorAll('#people .person input,#people .person select,#people .person button').forEach(el=>el.disabled=true);
+  const total=state.people.length,pages=Math.ceil(total/GIFT_PAGE_SIZE);
+  if(pages<=1)return;
+  const makeNav=()=>{
+    const nav=document.createElement('div');nav.className='gift-pages';
+    nav.innerHTML='<button type="button" class="secondary" data-page-prev>‹ 前</button><select aria-label="人物ページ">'+Array.from({length:pages},(_,i)=>'<option value="'+i+'"'+(i===giftPage?' selected':'')+'>'+ (i*GIFT_PAGE_SIZE+1)+'〜'+Math.min(total,(i+1)*GIFT_PAGE_SIZE)+'人目</option>').join('')+'</select><button type="button" class="secondary" data-page-next>次 ›</button><small>全'+total+'人</small>';
+    const go=i=>{giftPage=i;renderPeople();document.getElementById('people').scrollIntoView({block:'start'})};
+    nav.querySelector('[data-page-prev]').disabled=giftPage===0;
+    nav.querySelector('[data-page-next]').disabled=giftPage===pages-1;
+    nav.querySelector('[data-page-prev]').onclick=()=>go(giftPage-1);
+    nav.querySelector('[data-page-next]').onclick=()=>go(giftPage+1);
+    nav.querySelector('select').onchange=e=>go(+e.target.value);
+    return nav;
+  };
+  const el=$('#people');el.insertBefore(makeNav(),el.querySelector('.person'));el.appendChild(makeNav());
+};
+$('#dictDetails').addEventListener('toggle',()=>{if($('#dictDetails').open)renderDict()});
+function giftReleaseCanvas(c){if(c){c.width=0;c.height=0}}
+function giftTimeout(promise,ms){
+  let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('OCR timeout')),ms)})]).finally(()=>clearTimeout(timer));
+}
+async function giftGetWorker(){
+  if(giftWorker)return giftWorker;
+  if(!giftWorkerPromise){
+    if(!window.Tesseract?.createWorker)throw new Error('OCR library unavailable');
+    const pending=Tesseract.createWorker('jpn+eng',1);
+    giftWorkerPromise=pending;
+    try{giftWorker=await giftTimeout(pending,90000)}
+    catch(e){pending.then(w=>w.terminate()).catch(()=>{});throw e}
+    finally{giftWorkerPromise=null}
+  }else await giftWorkerPromise;
+  return giftWorker;
+}
+async function giftCloseWorker(){
+  const w=giftWorker;giftWorker=null;
+  if(w)try{await giftTimeout(w.terminate(),3000)}catch(e){}
+}
+// Keep v17's two-mode selection and safety thresholds; reuse one OCR worker.
+ocrCanvas=async function(c,psm=7,kind='generic'){
+  const candidates=[];
+  try{
+    const worker=await giftGetWorker();
+    await giftTimeout(worker.setParameters({tessedit_pageseg_mode:String(psm),preserve_interword_spaces:'1'}),10000);
+    for(const mode of ['normal','gray']){
+      const pc=prepCanvas(c,mode);
+      try{
+        const {data}=await giftTimeout(worker.recognize(pc),45000);
+        const t=kind==='name'?cleanName(data.text):norm(data.text);
+        if(t)candidates.push({text:t,confidence:Number(data.confidence||0)});
+      }catch(e){await giftCloseWorker();throw e}
+      finally{giftReleaseCanvas(pc)}
+    }
+    if(!candidates.length)return '';
+    if(kind!=='name')return candidates.sort((a,b)=>b.confidence-a.confidence)[0].text;
+    for(const x of candidates){
+      const owners=v17AliasOwners(x.text),suggestions=v15NameSuggestions(x.text,2);
+      const exact=owners.length===1&&!v17SuspiciousAlias(x.text);
+      const confident=suggestions[0]?.score>=.90&&(suggestions[0].score-(suggestions[1]?.score||0))>=.15;
+      x.score=(exact?100:0)+(confident?25:0)+Math.max(0,x.confidence)/10;
+      if(/コイン|Rank|送信先|ギフトコイン/.test(x.text))x.score-=40;
+    }
+    return candidates.sort((a,b)=>b.score-a.score)[0].text;
+  }finally{giftReleaseCanvas(c)}
+};
+function giftDecode(src){return new Promise((resolve,reject)=>{const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error('画像を開けません'));im.src=src})}
+function giftDisposeImages(){
+  for(const im of state.images){if(im.src?.startsWith('blob:'))URL.revokeObjectURL(im.src);if(im.thumb?.src?.startsWith('blob:'))URL.revokeObjectURL(im.thumb.src)}
+  state.images=[];$('#lightboxImg').removeAttribute('src');giftReleaseCanvas($('#workCanvas'));
+}
+function giftSetBusy(b){
+  giftBusy=b;document.querySelectorAll('#people .person input,#people .person select,#people .person button').forEach(el=>el.disabled=b);for(const id of ['file','readBtn','clearBtn','addPersonBtn','saveLearnBtn','importBtn'])document.getElementById(id).disabled=b;
+}
+$('#file').onchange=async function(e){
+  if(giftBusy)return;
+  const files=Array.from(e.target.files||[]);if(!files.length)return;
+  if(state.people.length&&!confirm('今の読み取り結果を消して新しい画像に切り替えますか？')){e.target.value='';return;}
+  giftSetBusy(true);giftDisposeImages();state.people=[];giftPage=0;state.imageIndex=0;state.mode=null;$('#manualbox').classList.remove('show');renderPeople();generateResult();
+  let errors=0;
+  try{
+    for(const [i,file] of files.entries()){
+      setStatus('画像を準備中 '+(i+1)+'/'+files.length);
+      const src=URL.createObjectURL(file);let im,cv;
+      try{
+        im=await giftDecode(src);const width=im.width,height=im.height;
+        const scale=Math.min(1,900/width,3600/height);
+        cv=document.createElement('canvas');cv.width=Math.max(1,Math.round(width*scale));cv.height=Math.max(1,Math.round(height*scale));
+        cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);
+        const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.86));
+        if(!blob)throw new Error('thumbnail');
+        const thumbUrl=URL.createObjectURL(blob);
+        try{const thumb=await giftDecode(thumbUrl);state.images.push({src,thumb,width,height})}
+        catch(e){URL.revokeObjectURL(thumbUrl);throw e}
+      }catch(err){errors++;URL.revokeObjectURL(src)}
+      finally{if(im)im.removeAttribute('src');giftReleaseCanvas(cv)}
+      await giftWait();
+    }
+    renderImageRail();v14Strip();setStatus(state.images.length+'枚選択しました。'+(errors?'（'+errors+'枚は開けませんでした）':''));
+  }finally{giftSetBusy(false)}
+};
+const giftOldClear=$('#clearBtn').onclick;
+$('#clearBtn').onclick=()=>{if(giftBusy)return;giftDisposeImages();giftPage=0;giftOldClear();v14Strip()};
+renderOverlay=function(){
+  const img=state.images[state.imageIndex];if(!img)return;
+  const src=img.thumb||img,c=$('#workCanvas');c.width=src.width;c.height=src.height;c.getContext('2d').drawImage(src,0,0);
+};
+$('#workCanvas').onclick=async e=>{
+  if(giftBusy||state.mode!=='add')return;
+  const c=e.currentTarget,r=c.getBoundingClientRect(),index=state.imageIndex,record=state.images[index];
+  if(!record)return;
+  const cy=(e.clientY-r.top)*record.height/r.height;
+  giftSetBusy(true);let img;
+  try{
+    setStatus('追加した人物を読み取っています…');img=await giftDecode(record.src);
+    const p=await readPerson(img,cy,index,'manual');
+    state.people=mergePeople([...state.people,p]);state.mode=null;$('#manualbox').classList.remove('show');renderPeople();generateResult();setStatus('人物を追加しました。内容を確認してください。');
+  }catch(err){setStatus('追加の読み取りに失敗しました。もう一度タップしてください。')}
+  finally{if(img)img.removeAttribute('src');await giftCloseWorker();giftSetBusy(false)}
+};
+$('#readBtn').onclick=async function(){
+  if(giftBusy||!state.images.length)return;
+  giftSetBusy(true);giftPage=0;state.people=[];state.mode=null;$('#manualbox').classList.remove('show');giftReleaseCanvas($('#workCanvas'));renderPeople();generateResult();setProgress(0);
+  let failed=0,readCount=0,rowsSeen=0,interrupted=false,consecutiveFailures=0;
+  try{
+    for(let i=0;i<state.images.length;i++){
+      let img;
+      try{
+        setStatus('画像 '+(i+1)+'/'+state.images.length+'：人物を探しています…');
+        img=await giftDecode(state.images[i].src);
+        const rows=fuseRows(img);
+        for(const correction of state.corrections.filter(x=>x.kind==='missed-row')){
+          if(correction.heightRatio&&Math.abs(img.height/img.width-correction.aspect)<.25){
+            const cy=correction.cyRatio*img.height;
+            if(!rows.some(r=>Math.abs(r.cy-cy)<img.width*.09))rows.push({cy,conf:.5});
+          }
+        }
+        rows.sort((a,b)=>a.cy-b.cy);rowsSeen+=rows.length;
+        for(let k=0;k<rows.length;k++){
+          setStatus('画像 '+(i+1)+'/'+state.images.length+'・'+(k+1)+'/'+rows.length+'人目（読み取り済み '+readCount+'人）');
+          let p;
+          try{p=await readPerson(img,rows[k].cy,i);consecutiveFailures=0}
+          catch(err){failed++;consecutiveFailures++;p={id:uid(),imgIndex:i,cy:rows[k].cy,source:'auto',nameRaw:'',rankRaw:'',name:'',rank:null,newRank:null,issues:['OCR失敗・手入力で確認'],confirmed:false,topOrder:null};if(!window.Tesseract?.createWorker||consecutiveFailures>=2){state.people.push(p);throw err}}
+          if(!/ギフトコイン数|メッセージ|送信先|すべて選択|サポーター/.test(p.name)){state.people.push(p);readCount++}
+          setProgress(100*(i+(k+1)/Math.max(1,rows.length))/state.images.length);
+          if(readCount%20===0){renderPeople();generateResult();await giftWait()}
+        }
+      }catch(err){failed++;if(!window.Tesseract?.createWorker||consecutiveFailures>=2)throw err}
+      finally{if(img)img.removeAttribute('src')}
+      await giftWait();
+    }
+  }catch(err){interrupted=true}
+  finally{
+    await giftCloseWorker();
+    try{state.people=mergePeople(state.people);renderPeople();generateResult();v14Strip()}
+    finally{giftSetBusy(false)}
+    if(!interrupted)setProgress(100);
+    setStatus((interrupted?'途中で停止：':'完了！ ')+state.people.length+'人を表示。'+(failed?' 読み取り失敗 '+failed+'件。画像や空欄を確認してください。':''));
+  }
+};
 
 renderDict();
 renderPeople();
