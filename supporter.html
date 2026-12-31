@@ -267,6 +267,13 @@ hr{border:0;border-top:1px solid var(--line);margin:13px 0}
   .stickyActionBtn{padding:6px 9px;font-size:10px}
 }
 
+
+#renameDialog{width:min(92vw,400px);border:1px solid #ead1dd;border-radius:18px;padding:18px;color:#674d60;background:#fffafd;box-shadow:0 12px 48px #6c405533}
+#renameDialog::backdrop{background:#38233366}
+#renameDialog h3{margin:0 0 10px;font-size:18px}
+#renameDialog input{width:100%;font-size:16px}
+#renameDialog .btnrow{margin-top:12px}
+#renameError{min-height:1em;color:#b3446c;margin-top:6px;font-size:12px}
 </style>
 
 <style id="supporter-v3-ui">
@@ -414,7 +421,7 @@ hr{border:0;border-top:1px solid var(--line);margin:13px 0}
 <body>
 <div class="wrap">
   <nav class="pageTabs">
-    <a class="other" href="index.html">🎁 ありがとう</a>
+    <a class="other" href="gift.html">🎁 ありがとう</a>
     <a class="active" href="supporter.html">🌷 サポーター</a>
   </nav>
 
@@ -465,6 +472,7 @@ hr{border:0;border-top:1px solid var(--line);margin:13px 0}
       <div class="detailsBody">
         <div id="people" class="namePickList"></div>
         <div class="mini" style="margin-top:6px">名前一覧はスマホで3列、広めの画面では4列表示です。</div>
+        <div class="btnrow"><button type="button" class="secondary" id="renameSelectedBtn" disabled>✏️ 選択中の名前を修正</button></div>
         <div class="inlineAdd">
           <details>
             <summary>＋ 名前を手入力追加（必要な時だけ）</summary>
@@ -634,6 +642,7 @@ hr{border:0;border-top:1px solid var(--line);margin:13px 0}
             <div class="quickMiniHead">
               <button type="button" class="quickMiniNameBtn" id="quickNameA">対象者なし</button>
               <span class="badge quickMiniBadge" id="quickBadgeA">-</span>
+              <button type="button" class="secondary" id="renamePreviewBtn" style="padding:6px 9px;min-height:32px;font-size:12px">✏️ 名前修正</button>
             </div>
             <label class="quickMsgLabel">MESSAGE
               <textarea class="quickMsgArea" id="quickMsgA" rows="5" placeholder="ここに一言"></textarea>
@@ -732,6 +741,20 @@ hr{border:0;border-top:1px solid var(--line);margin:13px 0}
   <div class="mini" style="text-align:center;margin:18px 0">v5.19.14：下部の「8月もありがとう！」は少し右へ、「SUPPORTER MEMORY」は少し左上へ。調整は全月共通です。</div>
 </div>
 
+<dialog id="renameDialog">
+  <form id="renameForm">
+    <h3>✏️ 登録済みの名前を修正</h3>
+    <p class="mini" id="renameInfo"></p>
+    <label for="renameInput">正しい名前</label>
+    <input id="renameInput" type="text" autocomplete="off" required>
+    <div id="renameError" role="status" aria-live="polite"></div>
+    <div class="mini">登録月・Rank・一言はそのまま。今回のサポーター名だけ修正します。</div>
+    <div class="btnrow">
+      <button type="button" class="secondary" id="renameCancel">キャンセル</button>
+      <button type="submit" class="primary">保存する</button>
+    </div>
+  </form>
+</dialog>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -868,7 +891,7 @@ function displayName(item){
   const map=nickMap();
   const official=normalize(item?.official??item?.raw??item?.name??item?.nick??'');
   const direct=normalize(item?.name??item?.nick??'');
-  return normalize(map[official]||'')||direct||official||'';
+  return normalize(item?.nameOverride||'')||normalize(map[official]||'')||direct||official||'';
 }
 function loadRosterList(){
   const all=loadJSON(ROSTER_KEY,{});
@@ -909,6 +932,7 @@ function updateSummary(){
   $('#sumCurrent').textContent=people[current]?.name||'なし';
   if($('#sumRanksAll'))$('#sumRanksAll').textContent=`1:${c[1]}　2:${c[2]}　3:${c[3]}　4:${c[4]}　5:${c[5]}　6:${c[6]}　7:${c[7]}`;
   $('#peopleCountLabel').textContent=`${people.length}人`;
+  $('#renameSelectedBtn').disabled=!people[current];
 }
 function addManualNames(){
   const names=$('#manualNames').value.split(/\n+/).map(normalize).filter(Boolean);
@@ -1014,6 +1038,47 @@ function syncCurrentEditor(){
   bindQuickCurrent();
 }
 
+// Keep the original official key for matching and for per-person drafts.
+// A corrected display name takes precedence over the OCR nickname dictionary.
+let renameTarget=null;
+function openNameEditor(){
+  const p=people[current];if(!p)return;
+  renameTarget={month:currentMonthKey(),official:p.official};
+  $('#renameInfo').textContent=monthLabel(renameTarget.month)+' · '+p.name+' · '+rankBadgeText(p);
+  $('#renameInput').value=p.name;
+  $('#renameError').textContent='';
+  $('#renameDialog').showModal();
+  $('#renameInput').focus();$('#renameInput').select();
+}
+function correctRosterName(target,newValue){
+  const name=normalize(newValue);
+  if(!name)throw new Error('名前を入力してください。');
+  if(!target||target.month!==currentMonthKey())throw new Error('月を選び直してください。');
+  const list=loadRosterList();
+  const key=x=>normalize(x?.official??x?.raw??x?.name??x?.nick??'');
+  const idx=list.findIndex(x=>key(x)===target.official);
+  if(idx<0)throw new Error('対象者が見つかりません。再読み込みしてください。');
+  if(list.some((x,j)=>j!==idx&&displayName(x).toLocaleLowerCase('ja')===name.toLocaleLowerCase('ja')))throw new Error('同じ名前の人が登録されています。名前を確認してください。');
+  // Preserve the original identity even for legacy rows with no official field.
+  list[idx]={...list[idx],official:target.official,name,nameOverride:name,updatedAt:Date.now()};
+  saveRosterList(list);
+  return name;
+}
+$('#renameSelectedBtn').onclick=openNameEditor;
+$('#renamePreviewBtn').onclick=openNameEditor;
+$('#renameCancel').onclick=()=>$('#renameDialog').close();
+$('#renameForm').onsubmit=e=>{
+  e.preventDefault();
+  try{
+    const name=correctRosterName(renameTarget,$('#renameInput').value);
+    const official=renameTarget.official;
+    $('#renameDialog').close();
+    reloadMonth();
+    const i=people.findIndex(p=>p.official===official);
+    if(i>=0)selectCurrent(i,false);
+    $('#monthStatus').textContent=monthLabel(currentMonthKey())+'：'+name+' に修正しました。';
+  }catch(err){$('#renameError').textContent=err.message||'保存に失敗しました。'}
+};
 function updateRosterEntryByOfficial(official, patch){
   const list=loadRosterList();
   const idx=list.findIndex(x=>normalize(x.official||x.name||x.raw||x.nick||'')===normalize(official||''));
