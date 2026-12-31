@@ -8,10 +8,10 @@
 (function(){
   if(window.self===window.top)return;
   try{
-    if(window.frameElement && window.frameElement.id==='giftFrame' &&
+    if(window.frameElement && ['giftFrame','supporterFrame'].includes(window.frameElement.id) &&
        window.parent.document.getElementById('openSendBtn') &&
-       !location.pathname.endsWith('/gift.html')){
-      location.replace(new URL('gift.html',location.href).href);
+       !location.pathname.endsWith('/gift.html') && !location.pathname.endsWith('/supporter.html')){
+      location.replace(new URL(window.frameElement.id==='supporterFrame'?'supporter.html':'gift.html',location.href).href);
     }
   }catch(e){}
 })();
@@ -32,6 +32,7 @@ html,body{margin:0;height:100%;background:var(--bg);font-family:-apple-system,Bl
 .workspace{flex:1;min-height:0;position:relative}
 .panel{position:absolute;inset:0;display:none}.panel.active{display:block}
 iframe{width:100%;height:100%;border:0;background:white;display:block}
+#giftPanel iframe[hidden]{display:none}
 #sendPanel{overflow:auto;padding:14px 12px calc(28px + env(safe-area-inset-bottom));background:linear-gradient(#fff8f3,#fffdfb)}
 .hero{background:linear-gradient(135deg,#fff1e7,#fff);border:1px solid #ffd9c5;border-radius:20px;padding:15px;margin-bottom:12px;box-shadow:0 8px 24px rgba(105,63,39,.06)}
 .hero h2{margin:0 0 5px;font-size:20px}.hero p{margin:0;color:var(--muted);font-size:12px;line-height:1.65}
@@ -82,7 +83,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 
   <main class="workspace">
     <section class="panel active" id="overallPanel"><iframe id="overallFrame" src="overall.html" title="全体メッセージ"></iframe></section>
-    <section class="panel" id="giftPanel"><iframe id="giftFrame" src="gift.html" title="ギフト＋サポーター"></iframe></section>
+    <section class="panel" id="giftPanel"><iframe id="giftFrame" src="gift.html" title="ギフト"></iframe><iframe id="supporterFrame" title="サポーター" hidden></iframe></section>
     <section class="panel" id="illustrationPanel"><iframe id="illustrationFrame" src="thankimage.html" title="ありがとうイラスト"></iframe></section>
 
     <section class="panel" id="sendPanel">
@@ -120,7 +121,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
             <button class="updateBtn" data-update="supporter">🌷 サポ</button>
             <button class="updateBtn warn" data-update="illustration">🎨 画像</button>
           </div>
-          <div class="updateStatus" id="updateStatus">GitHubで変えたところだけ押せばOK。</div>
+          <div class="updateStatus" id="updateStatus" role="status" aria-live="polite">GitHubで変えたところだけ押せばOK。</div>
         </div>
       </details>
 
@@ -173,17 +174,38 @@ $$('.tab').forEach(btn=>btn.addEventListener('click',()=>setPanel(btn.dataset.pa
 $('#openSendBtn').addEventListener('click',()=>{setPanel('send');refreshSend();});
 $('#backFromSend').addEventListener('click',()=>setPanel(lastPanel));
 
-// 子画面の旧「index.html」リンクは、統合ページではギフトへ戻す。
+// Keep gift and supporter in their own frames. Switching / updating one does not unload the other.
 const giftFrame=document.getElementById('giftFrame');
-function protectGiftFrame(){
+const supporterFrame=document.getElementById('supporterFrame');
+let giftPane='gift';
+let supporterDirty=false;
+const rosterKeys=new Set(['shuri_supporter_roster_v4','shuri_v13_nick','thanksNickDict']);
+window.addEventListener('storage',event=>{
+  if(rosterKeys.has(event.key)&&giftPane!=='supporter')supporterDirty=true;
+});
+function showGiftPane(name,{navigate=true,load=true}={}){
+  giftPane=name;
+  giftFrame.hidden=name!=='gift';
+  supporterFrame.hidden=name!=='supporter';
+  if(name==='supporter'&&load&&!supporterFrame.getAttribute('src')){
+    supporterFrame.src=bust('supporter.html');
+  }else if(name==='supporter'&&load&&supporterDirty){
+    try{
+      if(typeof supporterFrame.contentWindow.reloadMonth==='function'){
+        supporterFrame.contentWindow.reloadMonth();supporterDirty=false;
+      }
+    }catch(e){}
+  }
+  if(navigate)setPanel('gift');
+}
+function protectChildFrame(fr,kind){
   try{
-    const doc=giftFrame.contentDocument;
-    const win=giftFrame.contentWindow;
-    if(!doc||!win)return;
+    const doc=fr.contentDocument,win=fr.contentWindow;
+    if(!doc||!win||!doc.documentElement)return;
     if(doc.getElementById('openSendBtn')&&doc.getElementById('giftFrame')){
       const here=new URL(win.location.href);
-      const target=new URL('gift.html',location.href);
-      if(here.pathname!==target.pathname){win.location.replace(target.href);}
+      const target=new URL(kind==='supporter'?'supporter.html':'gift.html',location.href);
+      if(here.pathname!==target.pathname)win.location.replace(bust(target.href));
       return;
     }
     if(doc.documentElement.dataset.shuriGiftNav==='1')return;
@@ -192,15 +214,21 @@ function protectGiftFrame(){
       const a=event.target.closest?.('a[href]');
       if(!a)return;
       const url=new URL(a.getAttribute('href'),doc.baseURI);
-      if(url.origin===location.origin&&url.pathname===new URL('index.html',location.href).pathname){
-        event.preventDefault();
-        win.location.assign(new URL('gift.html',location.href).href);
+      if(url.origin!==location.origin)return;
+      const giftPath=new URL('gift.html',location.href).pathname;
+      const supportPath=new URL('supporter.html',location.href).pathname;
+      const homePath=new URL('index.html',location.href).pathname;
+      if(url.pathname===supportPath){
+        event.preventDefault();showGiftPane('supporter');
+      }else if(url.pathname===giftPath||url.pathname===homePath){
+        event.preventDefault();showGiftPane('gift');
       }
     },true);
   }catch(e){}
 }
-giftFrame.addEventListener('load',protectGiftFrame);
-protectGiftFrame();
+giftFrame.addEventListener('load',()=>protectChildFrame(giftFrame,'gift'));
+supporterFrame.addEventListener('load',()=>{protectChildFrame(supporterFrame,'supporter');supporterDirty=false;});
+protectChildFrame(giftFrame,'gift');
 
 function frameDoc(id){
   try{return document.getElementById(id)?.contentWindow?.document||null}catch(e){return null}
@@ -325,40 +353,73 @@ $('#sendSaveImage').addEventListener('click',()=>withImageAction(async blob=>{
   showNotice('画像ファイルを保存したよ');
 }));
 
+let updateSequence=0;
+const updatesInFlight=new Map();
 function bust(src){
-  const base=src.split('?')[0];
-  return `${base}?v=${Date.now()}`;
+  const url=new URL(src,location.href);
+  url.searchParams.set('v',Date.now()+'-'+(++updateSequence));
+  return url.href;
 }
-function reloadFrame(id,src,label){
+function updateStatus(msg){
+  $('#updateStatus').textContent=msg;
+}
+function reloadFrame(id,src,label,selector){
   const fr=document.getElementById(id);
   if(!fr)return;
-  fr.src=bust(src);
-  $('#updateStatus').textContent=`${label}だけ最新版に更新しました。`;
+  // A fresh URL bypasses the normal cached HTML. Only reload the requested page.
+  const target=bust(src);
+  const previous=updatesInFlight.get(id);
+  if(previous)previous.cancel();
+  const btnType=({overallFrame:'overall',giftFrame:'gift',supporterFrame:'supporter',illustrationFrame:'illustration'})[id];
+  const btn=document.querySelector('[data-update="'+btnType+'"]');
+  if(btn)btn.disabled=true;
+  updateStatus(label+'を読み込み中…');
+  let timer,done=false;
+  function cleanup(){
+    if(done)return;
+    done=true;clearTimeout(timer);fr.removeEventListener('load',loaded);
+    updatesInFlight.delete(id);if(btn)btn.disabled=false;
+  }
+  function finish(success){
+    cleanup();
+    const msg=success?label+'を更新しました。上のタブから確認できます。':label+'を読み込めませんでした。GitHubの反映状況・通信を確認して再試行してください。';
+    updateStatus(msg);showNotice(msg);
+    if(success&&id!=='supporterFrame'&&$('#sendPanel').classList.contains('active')){
+      try{refreshSend()}catch(e){}
+    }
+  }
+  function loaded(){
+    if(done)return;
+    try{
+      const current=new URL(fr.contentWindow.location.href);
+      if(current.href!==target)return; // ignore an earlier/blank navigation
+      const doc=fr.contentDocument;
+      const valid=!!(doc&&doc.querySelector(selector)&&!doc.getElementById('openSendBtn'));
+      finish(valid);
+    }catch(e){finish(false)}
+  }
+  updatesInFlight.set(id,{cancel:cleanup});
+  fr.addEventListener('load',loaded);
+  timer=setTimeout(()=>finish(false),18000);
+  fr.src=target;
 }
 $$('[data-update]').forEach(btn=>{
   btn.addEventListener('click',()=>{
     const type=btn.dataset.update;
     if(type==='illustration'){
       if(!confirm('ありがとう画像を更新すると、今作っている途中の画像が消える可能性があります。\nそれでも最新版に更新する？')){
-        $('#updateStatus').textContent='ありがとう画像の更新はキャンセルしました。';
+        updateStatus('ありがとう画像の更新はキャンセルしました。');
         return;
       }
-      reloadFrame('illustrationFrame','thankimage.html','ありがとう画像');
-      return;
-    }
-    if(type==='overall'){
-      reloadFrame('overallFrame','overall.html','全体メッセージ');
-      return;
-    }
-    if(type==='gift'){
-      reloadFrame('giftFrame','gift.html','ギフト');
-      return;
-    }
-    if(type==='supporter'){
-      // サポーターはギフト画面内の別ページ。別タブを開かずに最新版だけ取得しやすいよう、
-      // gift.html自体は触らず、supporter.htmlを新しいタブで開く。
-      window.open(`supporter.html?v=${Date.now()}`,'_blank');
-      $('#updateStatus').textContent='サポーター最新版を開きました。';
+      reloadFrame('illustrationFrame','thankimage.html','ありがとう画像','#canvas');
+    }else if(type==='overall'){
+      reloadFrame('overallFrame','overall.html','全体メッセージ','#fullPreview,#editor,#result');
+    }else if(type==='gift'){
+      showGiftPane('gift',{navigate:false,load:false});
+      reloadFrame('giftFrame','gift.html','ギフト','#result,#fullPreview');
+    }else if(type==='supporter'){
+      showGiftPane('supporter',{navigate:false,load:false});
+      reloadFrame('supporterFrame','supporter.html','サポーター','#monthPick,#canvas');
     }
   });
 });
